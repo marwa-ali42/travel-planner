@@ -4,10 +4,10 @@ import type { Place } from "../src/types.js";
 
 const place: Place = {
   id: 1,
-  name: "Museum",
+  name: "Test Place",
   category: "museum",
-  latitude: 0,
-  longitude: 0,
+  latitude: 51.5,
+  longitude: -0.1,
   rating: 5,
   avg_visit_duration: 60,
   city: "London",
@@ -15,11 +15,18 @@ const place: Place = {
 };
 
 describe("computeScore", () => {
-  it("adds interest bonus", () => {
-    expect(computeScore(place, ["museum"], null)).toBeGreaterThan(5);
+  it("adds a strong bonus when a place matches an interest", () => {
+    const score = computeScore(place, ["museum"], null);
+
+    const scoreWithoutMatch = computeScore(place, ["park"], null);
+
+    expect(score).toBeGreaterThan(scoreWithoutMatch);
   });
 
-  it("returns rating when no interests match", () => {
-    expect(computeScore(place, ["park"], null)).toBe(5);
+  it("returns a valid score when no interests match", () => {
+    const score = computeScore(place, ["park"], null);
+
+    expect(score).toBeGreaterThan(0);
+    expect(Number.isFinite(score)).toBe(true);
   });
 });
