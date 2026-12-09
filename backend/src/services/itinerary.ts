@@ -1,9 +1,44 @@
+
 import type { Place, OpeningHours } from "../types.js";
-import { computeScore } from "./scoring.js";
+import {
+  computeScore,
+  getDayBalanceBonus,
+  getPotentialInterestCoverageScore,
+} from "./scoring.js";
 import { formatTime, parseTime } from "../utils/time.js";
 import { getTransitTimeMinutes } from "../utils/geo.js";
 
-const TRAVEL_TIME_WEIGHT = 1.5;
+const BEAM_WIDTH = 40;
+const MAX_STOPS = 12;
+
+type PlannedStop = {
+  place: string;
+  category: string;
+  start: string;
+  end: string;
+  transit: number;
+  latitude: number;
+  longitude: number;
+};
+
+type SearchState = {
+  stops: PlannedStop[];
+  selectedPlaces: Place[];
+  remainingPlaces: Place[];
+  currentTime: number;
+  currentLat: number;
+  currentLon: number;
+  lastPlace: Place | null;
+  score: number;
+};
+
+type Candidate = {
+  place: Place;
+  transit: number;
+  arrivalTime: number;
+  departureTime: number;
+  score: number;
+};
 
 function isPlaceAvailable(
   place: Place,
@@ -29,7 +64,10 @@ function isPlaceAvailable(
   const openMinutes = parseTime(openTime);
   const closeMinutes = parseTime(closeTime);
 
-  return arrivalTime >= openMinutes && arrivalTime < closeMinutes;
+  return (
+    arrivalTime >= openMinutes &&
+    arrivalTime < closeMinutes
+  );
 }
 
 function canFinishBeforeClosing(
@@ -60,9 +98,153 @@ function canFinishBeforeClosing(
   );
 }
 
-// Generate an itinerary by balancing place quality,
-// user interests, travel time, opening hours,
-// and the available time window.
+function createInitialState(
+  places: Place[],
+  startingLat?: number,
+  startingLon?: number
+): SearchState {
+  return {
+    stops: [],
+    selectedPlaces: [],
+    remainingPlaces: [...places],
+    currentTime: 0,
+    currentLat:
+      startingLat ?? Number(places[0]?.latitude ?? 0),
+    currentLon:
+      startingLon ?? Number(places[0]?.longitude ?? 0),
+    lastPlace: null,
+    score: 0,
+  };
+}
+
+function getCandidates(
+  state: SearchState,
+  endTime: number,
+  interests: string[],
+  dayOfWeek?: keyof OpeningHours
+): Candidate[] {
+  const candidates: Candidate[] = [];
+
+  for (const place of state.remainingPlaces) {
+    const transit = getTransitTimeMinutes(
+      state.currentLat,
+      state.currentLon,
+      Number(place.latitude),
+      Number(place.longitude)
+    );
+
+    const arrivalTime = state.currentTime + transit;
+
+    const departureTime =
+      arrivalTime + place.avg_visit_duration;
+
+    // Do not exceed the user's available time.
+    if (departureTime > endTime) {
+      continue;
+    }
+
+    if (
+      !isPlaceAvailable(
+        place,
+        arrivalTime,
+        dayOfWeek
+      )
+    ) {
+      continue;
+    }
+
+    if (
+      !canFinishBeforeClosing(
+        place,
+        arrivalTime,
+        dayOfWeek
+      )
+    ) {
+      continue;
+    }
+
+    const score = computeScore(place, {
+      interests,
+      currentTime: arrivalTime,
+      transitMinutes: transit,
+      lastPlace: state.lastPlace,
+      selectedPlaces: state.selectedPlaces,
+    });
+
+    candidates.push({
+      place,
+      transit,
+      arrivalTime,
+      departureTime,
+      score,
+    });
+  }
+
+  return candidates.sort(
+    (a, b) => b.score - a.score
+  );
+}
+
+function expandState(
+  state: SearchState,
+  candidate: Candidate
+): SearchState {
+  const { place, transit, arrivalTime, departureTime, score } =
+    candidate;
+
+  const nextStop: PlannedStop = {
+    place: place.name,
+    category: place.category,
+    start: formatTime(arrivalTime),
+    end: formatTime(departureTime),
+    transit,
+    latitude: Number(place.latitude),
+    longitude: Number(place.longitude),
+  };
+
+  return {
+    stops: [...state.stops, nextStop],
+    selectedPlaces: [...state.selectedPlaces, place],
+    remainingPlaces: state.remainingPlaces.filter(
+      (remaining) => remaining.id !== place.id
+    ),
+    currentTime: departureTime,
+    currentLat: Number(place.latitude),
+    currentLon: Number(place.longitude),
+    lastPlace: place,
+    score: state.score + score,
+  };
+}
+
+function getSearchRank(
+  state: SearchState,
+  interests: string[]
+): number {
+  // Keep paths that still have a realistic chance
+  // of covering interests not yet represented.
+  return (
+    state.score +
+    getPotentialInterestCoverageScore(
+      state.remainingPlaces,
+      state.selectedPlaces,
+      interests
+    )
+  );
+}
+
+function getFinalScore(
+  state: SearchState,
+  interests: string[]
+): number {
+  return (
+    state.score +
+    getDayBalanceBonus(
+      state.selectedPlaces,
+      interests
+    )
+  );
+}
+
 export function generateDistanceAwareItinerary(
   places: Place[],
   startTimeStr: string,
@@ -71,151 +253,78 @@ export function generateDistanceAwareItinerary(
   startingLat?: number,
   startingLon?: number,
   dayOfWeek?: keyof OpeningHours
-) {
-  let currentTime = parseTime(startTimeStr || "09:00");
+): PlannedStop[] {
+  const startTime = parseTime(startTimeStr || "09:00");
   const endTime = parseTime(endTimeStr || "18:00");
 
-  const itinerary = [];
-
-  let availablePlaces = [...places];
-
-  // If the user provides a starting location,
-  // begin there. Otherwise fall back to the first place.
-  let currentLat =
-    startingLat ?? Number(places[0]?.latitude ?? 0);
-
-  let currentLon =
-    startingLon ?? Number(places[0]?.longitude ?? 0);
-
-  let lastPlace: Place | null = null;
-
-  while (
-    currentTime < endTime &&
-    availablePlaces.length > 0
+  if (
+    places.length === 0 ||
+    endTime <= startTime
   ) {
-    const scored = availablePlaces.map((place) => {
-      const transit = getTransitTimeMinutes(
-        currentLat,
-        currentLon,
-        Number(place.latitude),
-        Number(place.longitude)
-      );
+    return [];
+  }
 
-      const baseScore = computeScore(
-        place,
+  const initialState = createInitialState(
+    places,
+    startingLat,
+    startingLon
+  );
+
+  initialState.currentTime = startTime;
+
+  let beam: SearchState[] = [initialState];
+
+  // Keep every promising partial itinerary as a possible
+  // finished day. This allows the planner to stop when
+  // adding another place would make the day worse.
+  const completedStates: SearchState[] = [];
+
+  for (
+    let depth = 0;
+    depth < MAX_STOPS && beam.length > 0;
+    depth++
+  ) {
+    const nextBeam: SearchState[] = [];
+
+    for (const state of beam) {
+      completedStates.push(state);
+
+      const candidates = getCandidates(
+        state,
+        endTime,
         interests,
-        lastPlace
+        dayOfWeek
       );
 
-      const travelPenalty =
-        transit * TRAVEL_TIME_WEIGHT;
+      for (const candidate of candidates) {
+        nextBeam.push(
+          expandState(state, candidate)
+        );
+      }
+    }
 
-      const finalScore =
-        baseScore - travelPenalty;
-
-      return {
-        ...place,
-        transit,
-        score: finalScore,
-      };
-    });
-
-    // Highest final score wins.
-    scored.sort((a, b) => b.score - a.score);
-
-    const best = scored[0];
-
-    if (!best) {
+    if (nextBeam.length === 0) {
       break;
     }
 
-    const arrivalTime =
-      currentTime + best.transit;
+    // Keep the best alternative sequences rather than
+    // committing to a single locally attractive stop.
+    nextBeam.sort(
+      (a, b) =>
+        getSearchRank(b, interests) -
+        getSearchRank(a, interests)
+    );
 
-    // Do not select places that are closed
-    // when we would arrive.
-    if (
-      !isPlaceAvailable(
-        best,
-        arrivalTime,
-        dayOfWeek
-      )
-    ) {
-      availablePlaces =
-        availablePlaces.filter(
-          (place) => place.id !== best.id
-        );
-
-      continue;
-    }
-
-    // Do not select places where the
-    // entire visit would extend past closing.
-    if (
-      !canFinishBeforeClosing(
-        best,
-        arrivalTime,
-        dayOfWeek
-      )
-    ) {
-      availablePlaces =
-        availablePlaces.filter(
-          (place) => place.id !== best.id
-        );
-
-      continue;
-    }
-
-    const totalTime =
-      best.transit +
-      best.avg_visit_duration;
-
-    // Do not select a place if the travel
-    // plus visit would exceed the user's
-    // available itinerary window.
-    if (
-      currentTime + totalTime > endTime
-    ) {
-      availablePlaces =
-        availablePlaces.filter(
-          (place) => place.id !== best.id
-        );
-
-      continue;
-    }
-
-    itinerary.push({
-      place: best.name,
-      category: best.category,
-      start: formatTime(arrivalTime),
-      end: formatTime(
-        arrivalTime + best.avg_visit_duration
-      ),
-      transit: best.transit,
-      latitude: Number(best.latitude),
-      longitude: Number(best.longitude),
-    });
-
-    // Move the current position to the
-    // destination we just visited.
-    currentTime =
-      arrivalTime +
-      best.avg_visit_duration;
-
-    currentLat =
-      Number(best.latitude);
-
-    currentLon =
-      Number(best.longitude);
-
-    lastPlace = best;
-
-    // Never visit the same place twice.
-    availablePlaces =
-      availablePlaces.filter(
-        (place) => place.id !== best.id
-      );
+    beam = nextBeam.slice(0, BEAM_WIDTH);
   }
 
-  return itinerary;
+  completedStates.push(...beam);
+
+  completedStates.sort(
+    (a, b) =>
+      getFinalScore(b, interests) -
+      getFinalScore(a, interests)
+  );
+
+  return completedStates[0]?.stops ?? [];
 }
