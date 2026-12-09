@@ -286,8 +286,8 @@ export function computeScore(
   const stopReward = 5;
 
   const travelPenalty = Math.min(
-    context.transitMinutes * 0.9,
-    30
+    context.transitMinutes * 0.25,
+    12
   );
 
   return (

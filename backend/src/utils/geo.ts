@@ -1,29 +1,38 @@
-// Calculate transit time in minutes between two geographic coordinates using the Haversine formula
+/**
+ * Estimate driving time using straight-line distance.
+ * Assumes an average speed of 20 mph and a route detour factor.
+ */
 export function getTransitTimeMinutes(
   lat1: number,
   lon1: number,
   lat2: number,
   lon2: number
 ): number {
-// Earth radius in kilometers
-  const R = 6371;
+  const EARTH_RADIUS_KM = 6371;
+  const AVERAGE_SPEED_MPH = 20;
+  const ROUTE_DETOUR_FACTOR = 1.3;
 
-  // Convert degrees to radians
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const toRadians = (degrees: number) =>
+    (degrees * Math.PI) / 180;
 
-  // Haversine formula
+  const dLat = toRadians(lat2 - lat1);
+  const dLon = toRadians(lon2 - lon1);
+
   const a =
-  Math.sin(dLat / 2) ** 2 +
-  Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) *
+      Math.cos(toRadians(lat2)) *
       Math.sin(dLon / 2) ** 2;
 
-  // Calculate the great circle distance in kilometers
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const c =
+    2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-  const distanceKm = R * c;
-  const minutesPerKm = 3;
-  // Ensure a minimum transit time of 10 minutes to account for real-world conditions
-  return Math.max(10, Math.round(distanceKm * minutesPerKm));
+  const straightLineDistanceKm = EARTH_RADIUS_KM * c;
+  const estimatedRoadDistanceKm =
+    straightLineDistanceKm * ROUTE_DETOUR_FACTOR;
+
+  const distanceMiles = estimatedRoadDistanceKm * 0.621371;
+  const drivingMinutes = (distanceMiles / AVERAGE_SPEED_MPH) * 60;
+
+  return Math.max(2, Math.ceil(drivingMinutes));
 }

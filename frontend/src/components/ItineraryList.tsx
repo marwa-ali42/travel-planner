@@ -145,7 +145,7 @@ export default function ItineraryList({
                   {/* TRAVEL */}
                   {item.transit > 0 && (
                     <div className="mt-3 flex items-center gap-2 pl-2 text-sm text-gray-500">
-                      <span>🚶</span>
+                      <span>🚗</span>
 
                       <span>
                         {i === 0
