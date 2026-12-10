@@ -1,12 +1,14 @@
 import type { ItineraryItem } from "@/types";
 import { getStory } from "@/utils/StoryEngine";
 
+// Props for the ItineraryList component
 type Props = {
   itinerary: ItineraryItem[];
   selectedIndex: number | null;
   onSelectStop: (index: number) => void;
 };
 
+// Function to get an icon based on the category of the itinerary item
 function getIcon(category: string) {
   const value = category.toLowerCase();
 
@@ -19,12 +21,13 @@ function getIcon(category: string) {
   return "✨";
 }
 
-
+// ItineraryList component that displays a list of itinerary items
 export default function ItineraryList({
   itinerary,
   selectedIndex,
   onSelectStop,
 }: Props) {
+  // If there are no itinerary items, display a message indicating that
   if (!itinerary.length) {
     return (
       <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center">
@@ -42,6 +45,7 @@ export default function ItineraryList({
   }
 
   return (
+    // Main container for the itinerary list
     <div className="p-4">
       <div className="mb-6">
         <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">
@@ -61,6 +65,7 @@ export default function ItineraryList({
         {itinerary.map((item, i) => {
           const isSelected = selectedIndex === i;
 
+          // Render each itinerary item with its details and timeline
           return (
             <div
               key={`${item.place}-${i}`}
