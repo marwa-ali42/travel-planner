@@ -12,10 +12,15 @@ export default function getSummary(itinerary: ItineraryItem[]) {
     const start = item.start.split(":").map(Number);
     const end = item.end.split(":").map(Number);
 
-    const duration =
+    let duration =
       end[0] * 60 +
       end[1] -
       (start[0] * 60 + start[1]);
+
+    // Overnight trips (e.g., 23:00 to 01:00) should be counted as 2 hours, not -22 hours.
+    if (duration < 0) {
+      duration += 24 * 60;
+    }
 
     totalSightseeing += duration;
 

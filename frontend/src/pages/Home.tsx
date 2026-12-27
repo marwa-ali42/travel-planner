@@ -7,30 +7,30 @@ import { useState } from "react";
 import { generateItinerary } from "@/services/api";
 
 export default function Home() {
+  // User input variables
   const [city, setCity] = useState("");
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("18:00");
   const [interests, setInterests] = useState<string[]>([]);
-  const [itinerary, setItinerary] = useState<ItineraryItem[]>([]);
-  const [loading, setLoading] = useState(false);
 
+  // Starting location variables
   const [startingLocation, setStartingLocation] = useState("");
   const [startingLat, setStartingLat] = useState<number | undefined>();
   const [startingLon, setStartingLon] = useState<number | undefined>();
-
-  const [resolvedStartingLat, setResolvedStartingLat] =
-    useState<number | null>(null);
-
-  const [resolvedStartingLon, setResolvedStartingLon] =
-    useState<number | null>(null);
-
   const [locationStatus, setLocationStatus] = useState("");
+
+  // Itinerary and map variables
+  const [itinerary, setItinerary] = useState<ItineraryItem[]>([]);
+  const [resolvedStart, setResolvedStart] = useState<{ lat: number; lon: number} | null>(null);
 
   const [selectedStopIndex, setSelectedStopIndex] =
   useState<number | null>(null);
 
+  // Loading state
+  const [loading, setLoading] = useState(false);
   const hasItinerary = itinerary.length > 0;
 
+  // Handle getting the user's current location
   function handleUseCurrentLocation() {
     if (!("geolocation" in navigator)) {
       setLocationStatus("Location is not supported by this browser.");
@@ -64,22 +64,13 @@ export default function Home() {
     );
   }
 
+  // Generate the itinerary based on user input and starting location
   async function handleGenerate() {
     setLoading(true);
 
     try {
-      console.log("Starting location:", {
-        place: startingLocation || null,
-        coordinates:
-          startingLat !== undefined &&
-          startingLon !== undefined
-            ? {
-                latitude: startingLat,
-                longitude: startingLon,
-              }
-            : null,
-      });
 
+      // Call the API to generate the itinerary
       const result = await generateItinerary({
         city,
         startTime,
@@ -90,16 +81,17 @@ export default function Home() {
         startingLon,
       });
 
+      // Set the itinerary state with the result from the API
       setItinerary(result.itinerary);
 
-      setResolvedStartingLat(result.startingLat);
-      setResolvedStartingLon(result.startingLon);
+      // Set the resolved starting location if coordinates are provided
+      // -- Needed for the map to center on the starting location
+      setResolvedStart(
+        result.startingLat != null && result.startingLon != null
+          ? { lat: result.startingLat, lon: result.startingLon }
+          : null
+      );
 
-      console.log("Resolved starting location:", {
-        place: result.startingLocation,
-        latitude: result.startingLat,
-        longitude: result.startingLon,
-      });
     } catch (err) {
       console.error(
         "Failed to generate itinerary:",
@@ -158,8 +150,8 @@ export default function Home() {
             <div className="h-[600px] overflow-hidden rounded-3xl shadow-sm">
               <MapView
                 itinerary={itinerary}
-                startingLat={resolvedStartingLat}
-                startingLon={resolvedStartingLon}
+                startingLat={resolvedStart?.lat ?? null}
+                startingLon={resolvedStart?.lon ?? null}
                 startingLocation={startingLocation}
                 selectedIndex={selectedStopIndex}
                 onSelectStop={setSelectedStopIndex}
@@ -170,6 +162,7 @@ export default function Home() {
         </main>
       ) : (
         <div className="flex min-h-[60vh] items-center justify-center px-4 text-center">
+          {/* Empty state when no itinerary is generated yet */}
           <div>
             <div className="mb-4 text-5xl">✈️</div>
 
