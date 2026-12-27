@@ -1,15 +1,5 @@
 const API_BASE = import.meta.env.VITE_API_URL;
-
-export interface GenerateItineraryRequest {
-  city: string;
-  startTime: string;
-  endTime: string;
-  interests: string[];
-  dayOfWeek?: string;
-  startingLocation?: string;
-  startingLat?: number;
-  startingLon?: number;
-}
+import type { GenerateItineraryRequest } from "../types";
 
 export async function generateItinerary(
   data: GenerateItineraryRequest
