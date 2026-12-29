@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { pool } from "../db/index.js";
 import { type Place } from "../types.js";
-import { generateDistanceAwareItinerary } from "../services/itinerary.js";
+import { generateDistanceAwareItinerary } from "../services/itinerary/index.js";
 import { geocodePlace } from "../services/geocoding.js";
 
 const router = Router();

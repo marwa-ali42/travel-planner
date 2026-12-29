@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateDistanceAwareItinerary } from "../src/services/itinerary.js";
+import { generateDistanceAwareItinerary } from "../src/services/itinerary/index.js";
 import type { Place } from "../src/types.js";
 
 const places: Place[] = [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeScore } from "../src/services/scoring.js";
+import { computeScore } from "../src/services/scoring/index.js";
 import type { Place } from "../src/types.js";
 
 const place: Place = {
