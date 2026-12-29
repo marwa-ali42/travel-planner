@@ -4,7 +4,7 @@ import {
   computeScore,
   getDayBalanceBonus,
   getPotentialInterestCoverageScore,
-} from "./scoring.js";
+} from "./scoring/index.js";
 import { formatTime, parseTime } from "../utils/time.js";
 import { getTransitTimeMinutes } from "../utils/geo.js";
 
